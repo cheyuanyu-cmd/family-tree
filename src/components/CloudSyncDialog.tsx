@@ -5,6 +5,7 @@ import {
   pullFromCloud,
   pushToCloud,
   saveSupabaseConfig,
+  SCHEMA_FIX_SQL,
   signInWithEmail,
   signOutCloud,
   signUpWithEmail,
@@ -15,15 +16,17 @@ import { notify } from '../utils';
 interface Props {
   cloud: CloudState;
   onClose: () => void;
+  onSignedOut?: () => void;
 }
 
 const input =
   'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-200';
 
-export default function CloudSyncDialog({ cloud, onClose }: Props) {
+export default function CloudSyncDialog({ cloud, onClose, onSignedOut }: Props) {
   const [editingCfg, setEditingCfg] = useState(!cloud.configured);
   const [url, setUrl] = useState(cloud.url);
   const [anonKey, setAnonKey] = useState(cloud.anonKey);
+  const [clearOnLogout, setClearOnLogout] = useState(false);
 
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
@@ -70,31 +73,45 @@ export default function CloudSyncDialog({ cloud, onClose }: Props) {
     }
   };
 
+  const copyFixSql = async () => {
+    try {
+      await navigator.clipboard.writeText(SCHEMA_FIX_SQL);
+      notify('已复制修复 SQL！请去 Supabase 后台 SQL Editor 粘贴并点击 Run');
+    } catch {
+      notify('复制失败，请复制仓库中的 supabase/schema.sql', 'err');
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4" onClick={onClose}>
       <div
         className="max-h-[90dvh] w-full sm:max-w-md overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white p-5 sm:p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+        <div className="flex items-center justify-between border-b border-stone-100 pb-3">
           <div className="flex items-center gap-2">
             <span className="text-xl">☁️</span>
-            <h3 className="text-lg font-semibold text-stone-800">多设备云端同步 (Supabase)</h3>
+            <h3 className="text-lg font-semibold text-stone-800">账号保护与云端同步</h3>
           </div>
           <button onClick={onClose} className="rounded-full p-1 text-2xl leading-none text-stone-400 hover:bg-stone-100">
             ×
           </button>
         </div>
 
-        {/* 1. Supabase 项目连接配置 */}
         {editingCfg || !cloud.configured ? (
           <form onSubmit={onSaveConfig} className="mt-4 space-y-3">
             <div className="rounded-xl bg-orange-50/80 p-3 text-xs leading-relaxed text-stone-600">
-              <div className="font-medium text-orange-800 mb-1">首次配置说明（免费 3 步完成）：</div>
-              <ol className="list-decimal pl-4 space-y-0.5">
-                <li>在 <b>supabase.com</b> 创建免费项目，进入 <b>SQL Editor</b> 运行仓库中的 <code>supabase/schema.sql</code>。</li>
-                <li>在 <b>Project Settings → Data API / API Keys</b> 复制 <b>Project URL</b> 与 <b>anon / publishable key</b> 填入下方。</li>
-                <li>配置好后点击「复制手机直达链接」发到微信，手机点开无需重复填 Key，直接登录账号即可互通！</li>
+              <div className="mb-1 font-medium text-orange-800">首次配置说明（免费 3 步完成）：</div>
+              <ol className="list-decimal space-y-0.5 pl-4">
+                <li>
+                  在 <b>supabase.com</b> 创建免费项目，点击{' '}
+                  <button type="button" onClick={copyFixSql} className="font-semibold text-orange-700 underline">
+                    一键复制建表与权限 SQL
+                  </button>{' '}
+                  到 <b>SQL Editor</b> 运行。
+                </li>
+                <li>在 <b>Project Settings → API Keys</b> 复制 <b>Project URL</b> 与 <b>Publishable / anon key</b> 填入下方。</li>
+                <li>配置好后点击「复制手机直达链接」发到微信，手机打开直接登录账号即可互通！</li>
               </ol>
             </div>
 
@@ -108,10 +125,10 @@ export default function CloudSyncDialog({ cloud, onClose }: Props) {
               />
             </label>
             <label className="block text-sm text-stone-600">
-              Anon / Publishable Key
+              Publishable / Anon Key
               <input
                 className={input + ' mt-1 font-mono text-xs'}
-                placeholder="eyJhbGciOi... 或 sb_publishable_..."
+                placeholder="sb_publishable_... 或 eyJhbGciOi..."
                 value={anonKey}
                 onChange={(e) => setAnonKey(e.target.value)}
               />
@@ -149,7 +166,6 @@ export default function CloudSyncDialog({ cloud, onClose }: Props) {
             </div>
           </form>
         ) : !cloud.userId ? (
-          /* 2. 邮箱登录 / 注册 */
           <form onSubmit={onAuth} className="mt-4 space-y-4">
             <div className="flex rounded-xl bg-stone-100 p-1 text-sm">
               <button
@@ -214,11 +230,10 @@ export default function CloudSyncDialog({ cloud, onClose }: Props) {
             </div>
           </form>
         ) : (
-          /* 3. 已登录状态面板 */
           <div className="mt-4 space-y-4">
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-sm">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-emerald-900 truncate">{cloud.userEmail}</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate font-medium text-emerald-900">{cloud.userEmail}</span>
                 <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs text-emerald-700">
                   {cloud.status === 'syncing'
                     ? '🔄 同步中…'
@@ -231,7 +246,18 @@ export default function CloudSyncDialog({ cloud, onClose }: Props) {
                 <div className="mt-1 text-xs text-emerald-700/80">最近同步：{cloud.lastSyncedAt}</div>
               )}
               {cloud.errorMsg && (
-                <div className="mt-2 rounded-lg bg-red-50 p-2 text-xs text-red-600">{cloud.errorMsg}</div>
+                <div className="mt-2 space-y-2 rounded-lg bg-red-50 p-2.5 text-xs text-red-700">
+                  <div>{cloud.errorMsg}</div>
+                  {cloud.needsSchemaSql && (
+                    <button
+                      type="button"
+                      onClick={copyFixSql}
+                      className="w-full rounded-lg bg-red-600 py-1.5 font-medium text-white hover:bg-red-700"
+                    >
+                      📋 一键复制修复 SQL（去 Supabase SQL Editor 运行）
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 
@@ -239,14 +265,14 @@ export default function CloudSyncDialog({ cloud, onClose }: Props) {
               <button
                 onClick={() => pullFromCloud(false)}
                 disabled={cloud.status === 'syncing'}
-                className="rounded-xl border border-stone-200 bg-stone-50 py-2.5 text-sm text-stone-700 hover:bg-orange-50 hover:border-orange-200 disabled:opacity-50"
+                className="rounded-xl border border-stone-200 bg-stone-50 py-2.5 text-sm text-stone-700 hover:border-orange-200 hover:bg-orange-50 disabled:opacity-50"
               >
                 ⬇️ 从云端拉取
               </button>
               <button
                 onClick={() => pushToCloud(false)}
                 disabled={cloud.status === 'syncing'}
-                className="rounded-xl border border-stone-200 bg-stone-50 py-2.5 text-sm text-stone-700 hover:bg-orange-50 hover:border-orange-200 disabled:opacity-50"
+                className="rounded-xl border border-stone-200 bg-stone-50 py-2.5 text-sm text-stone-700 hover:border-orange-200 hover:bg-orange-50 disabled:opacity-50"
               >
                 ⬆️ 上传本机数据
               </button>
@@ -259,12 +285,29 @@ export default function CloudSyncDialog({ cloud, onClose }: Props) {
               📱 复制手机直达链接（手机打开直接登录）
             </button>
 
+            <label className="flex items-center gap-2 pt-1 text-xs text-stone-500">
+              <input
+                type="checkbox"
+                checked={clearOnLogout}
+                onChange={(e) => setClearOnLogout(e.target.checked)}
+                className="rounded border-stone-300 text-orange-500 focus:ring-orange-400"
+              />
+              退出登录时一并清空本机浏览器缓存（公共设备推荐勾选）
+            </label>
+
             <div className="flex items-center justify-between border-t border-stone-100 pt-3 text-xs text-stone-500">
               <button onClick={() => setEditingCfg(true)} className="hover:text-stone-700 hover:underline">
                 服务器设置
               </button>
-              <button onClick={signOutCloud} className="text-red-500 hover:underline">
-                退出登录
+              <button
+                onClick={async () => {
+                  await signOutCloud(clearOnLogout);
+                  onClose();
+                  onSignedOut?.();
+                }}
+                className="font-medium text-red-500 hover:underline"
+              >
+                退出登录并锁定
               </button>
             </div>
           </div>

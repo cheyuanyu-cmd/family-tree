@@ -30,7 +30,12 @@ create table if not exists public.family_relations (
   primary key (user_id, id)
 );
 
--- 3. 启用行级安全策略 (RLS)：任何未登录或非本人账号均无法读写你的家族隐私数据
+-- 3. 授予已登录角色 (authenticated) Data API 表级读写权限（新版 Supabase 必须显式 GRANT）
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table public.family_members to authenticated;
+grant select, insert, update, delete on table public.family_relations to authenticated;
+
+-- 4. 启用行级安全策略 (RLS)：仅本人登录账号可读写自己的家族隐私数据
 alter table public.family_members enable row level security;
 alter table public.family_relations enable row level security;
 
@@ -38,12 +43,31 @@ drop policy if exists "Users manage own family_members" on public.family_members
 create policy "Users manage own family_members"
   on public.family_members
   for all
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users manage own family_relations" on public.family_relations;
 create policy "Users manage own family_relations"
   on public.family_relations
   for all
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+-- 5. 加入 Realtime 实时广播（多设备同时打开时秒级同步）
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'family_members'
+  ) then
+    alter publication supabase_realtime add table public.family_members;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'family_relations'
+  ) then
+    alter publication supabase_realtime add table public.family_relations;
+  end if;
+end $$;

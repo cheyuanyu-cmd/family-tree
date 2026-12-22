@@ -5,13 +5,23 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { buildBackup, clearDemo, db, restoreBackup, seedIfFirstTime } from './db';
-import { getCloudState, initCloud, subscribeCloud, type CloudState } from './cloud';
+import {
+  dismissPasswordRecovery,
+  getCloudState,
+  initCloud,
+  pullFromCloud,
+  SCHEMA_FIX_SQL,
+  subscribeCloud,
+  updateRecoveredPassword,
+  type CloudState,
+} from './cloud';
 import { buildLayout, CARD_H, CARD_W } from './layout';
 import { JunctionNode, MemberNodeView } from './components/nodes';
 import Drawer from './components/Drawer';
 import AddMemberDialog, { type AddKind } from './components/AddMemberDialog';
 import ImportDialog from './components/ImportDialog';
 import CloudSyncDialog from './components/CloudSyncDialog';
+import AuthGate from './components/AuthGate';
 import Toaster from './components/Toaster';
 import { downloadTemplate } from './importer';
 import { exportPdf, exportPng } from './exporter';
@@ -25,7 +35,7 @@ const EMPTY_R: Relation[] = [];
 const btn =
   'inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-700 shadow-sm transition hover:border-orange-300 hover:bg-orange-50 disabled:opacity-50';
 
-function Main() {
+function Main({ cloud, onRequireAuth }: { cloud: CloudState; onRequireAuth: () => void }) {
   const members = useLiveQuery(() => db.members.toArray(), [], EMPTY_M);
   const relations = useLiveQuery(() => db.relations.toArray(), [], EMPTY_R);
   const rf = useReactFlow();
@@ -38,21 +48,13 @@ function Main() {
   const [cloudOpen, setCloudOpen] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [mobileSearch, setMobileSearch] = useState(false);
-  const [cloud, setCloud] = useState<CloudState>(() => getCloudState());
   const [fitSignal, setFitSignal] = useState(0);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState('');
   const restoreRef = useRef<HTMLInputElement>(null);
   const timer = useRef<number | undefined>(undefined);
 
-  useEffect(() => {
-    const unsub = subscribeCloud(setCloud);
-    seedIfFirstTime().then(() => initCloud());
-    return unsub;
-  }, []);
-
   const layout = useMemo(() => buildLayout(members, relations), [members, relations]);
-  // 受控节点：保留 React Flow 已测量的尺寸，避免数据变化后节点被重置为 hidden
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   useEffect(() => {
     setNodes((prev) => {
@@ -125,25 +127,35 @@ function Main() {
     }
   };
 
+  const copyFixSql = async () => {
+    try {
+      await navigator.clipboard.writeText(SCHEMA_FIX_SQL);
+      notify('已复制修复 SQL！请到 Supabase SQL Editor 粘贴运行后再点「重试同步」');
+    } catch {
+      notify('复制失败，请打开仓库中的 supabase/schema.sql 复制', 'err');
+    }
+  };
+
   const cloudBadge = cloud.userId
     ? cloud.status === 'syncing'
       ? { dot: 'bg-amber-400 animate-pulse', text: '同步中' }
       : cloud.status === 'error'
         ? { dot: 'bg-red-500', text: '同步异常' }
         : { dot: 'bg-emerald-500', text: '已同步' }
-    : { dot: 'bg-stone-300', text: '云同步' };
+    : cloud.configured
+      ? { dot: 'bg-amber-400', text: '离线模式' }
+      : { dot: 'bg-stone-300', text: '云同步' };
 
   return (
     <div className="flex h-full flex-col">
       <header className="z-40 border-b border-orange-100 bg-white/95 px-3 py-2.5 backdrop-blur sm:px-5 sm:py-3">
         <div className="flex items-center gap-2 sm:gap-3">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <span className="text-xl sm:text-2xl">🌳</span>
-            <h1 className="truncate text-base sm:text-lg font-bold tracking-wide text-stone-800">家庭族谱</h1>
+            <h1 className="truncate text-base font-bold tracking-wide text-stone-800 sm:text-lg">家庭族谱</h1>
             <span className="shrink-0 rounded-full bg-orange-100 px-2 py-0.5 text-xs text-orange-700">{memberCount} 人</span>
           </div>
 
-          {/* 桌面端搜索框 */}
           <div className="relative hidden md:block">
             <input
               value={query}
@@ -169,36 +181,34 @@ function Main() {
           </div>
 
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-            {/* 手机端搜索切换按钮 */}
-            <button
-              onClick={() => setMobileSearch((v) => !v)}
-              className={btn + ' md:hidden !px-2.5'}
-              title="搜索成员"
-            >
+            <button onClick={() => setMobileSearch((v) => !v)} className={btn + ' !px-2.5 md:hidden'} title="搜索成员">
               🔍
             </button>
 
-            {/* 云端同步按钮（手机/桌面均常驻） */}
             <button
-              onClick={() => setCloudOpen(true)}
-              className={`${btn} !px-2.5 sm:!px-3 ${cloud.userId ? '!border-emerald-200 !bg-emerald-50/60' : ''}`}
-              title={cloud.userEmail ? `已登录：${cloud.userEmail}` : '点击配置或登录多端云同步'}
+              onClick={() => (cloud.configured && !cloud.userId ? onRequireAuth() : setCloudOpen(true))}
+              className={`${btn} !px-2.5 sm:!px-3 ${
+                cloud.userId
+                  ? cloud.status === 'error'
+                    ? '!border-red-200 !bg-red-50/70'
+                    : '!border-emerald-200 !bg-emerald-50/60'
+                  : ''
+              }`}
+              title={cloud.userEmail ? `已登录：${cloud.userEmail}` : '账号保护与多端云同步'}
             >
               <i className={`h-2 w-2 rounded-full ${cloudBadge.dot}`} />
               <span>☁️</span>
-              <span className="hidden xs:inline sm:inline text-xs sm:text-sm">{cloudBadge.text}</span>
+              <span className="hidden text-xs sm:inline sm:text-sm">{cloudBadge.text}</span>
             </button>
 
-            {/* 添加成员主按钮 */}
             <button
-              className={btn + ' !border-orange-500 !bg-orange-500 !text-white hover:!bg-orange-600 !px-2.5 sm:!px-3'}
+              className={btn + ' !border-orange-500 !bg-orange-500 !px-2.5 !text-white hover:!bg-orange-600 sm:!px-3'}
               onClick={() => setAdding({ kind: 'root' })}
             >
               ＋ <span className="hidden sm:inline">添加成员</span><span className="sm:hidden">添加</span>
             </button>
 
-            {/* 桌面端完整工具栏 (xl 及以上直接展开) */}
-            <div className="hidden xl:flex items-center gap-2">
+            <div className="hidden items-center gap-2 xl:flex">
               <button className={btn} onClick={downloadTemplate}>📥 下载标准模板</button>
               <button className={btn} onClick={() => setImporting(true)}>📤 导入表格</button>
               <button className={btn} disabled={!!busy} onClick={() => run('png', async () => { await exportPng(rf.getNodes()); notify('PNG 已导出'); })}>
@@ -216,13 +226,8 @@ function Main() {
               )}
             </div>
 
-            {/* 手机 / 平板端收纳菜单按钮 (xl 以下显示) */}
             <div className="relative xl:hidden">
-              <button
-                onClick={() => setMobileMenu((v) => !v)}
-                className={btn + ' !px-2.5'}
-                aria-label="更多功能"
-              >
+              <button onClick={() => setMobileMenu((v) => !v)} className={btn + ' !px-2.5'} aria-label="更多功能">
                 ☰
               </button>
               {mobileMenu && (
@@ -274,7 +279,6 @@ function Main() {
           </div>
         </div>
 
-        {/* 手机端展开的搜索栏 */}
         {mobileSearch && (
           <div className="relative mt-2.5 md:hidden">
             <input
@@ -302,6 +306,27 @@ function Main() {
           </div>
         )}
       </header>
+
+      {/* 数据库权限 / 建表修复快捷横幅 */}
+      {cloud.userId && cloud.status === 'error' && cloud.needsSchemaSql && (
+        <div className="z-30 flex flex-wrap items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-800">
+          <span>⚠️ {cloud.errorMsg}</span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={copyFixSql}
+              className="rounded-lg bg-red-600 px-3 py-1 font-medium text-white hover:bg-red-700"
+            >
+              📋 一键复制修复 SQL
+            </button>
+            <button
+              onClick={() => pullFromCloud(false)}
+              className="rounded-lg border border-red-300 bg-white px-2.5 py-1 text-red-700 hover:bg-red-100"
+            >
+              🔄 重试同步
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="relative flex-1">
         <ReactFlow
@@ -332,14 +357,14 @@ function Main() {
 
         <button
           onClick={() => setFitSignal((s) => s + 1)}
-          className="absolute left-14 bottom-4 z-10 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm shadow hover:bg-orange-50"
+          className="absolute bottom-4 left-14 z-10 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm shadow hover:bg-orange-50"
         >⛶ 一键居中</button>
 
         {memberCount === 0 && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center text-stone-400">
             <div className="text-6xl">🌱</div>
             <div className="mt-3 text-lg">族谱还是空的</div>
-            <div className="text-sm">点击右上角「＋ 添加」或「☁️ 云同步」开始</div>
+            <div className="text-sm">点击右上角「＋ 添加」或导入 Excel 表格开始</div>
           </div>
         )}
 
@@ -367,16 +392,117 @@ function Main() {
         />
       )}
       {importing && <ImportDialog members={members} onClose={() => setImporting(false)} onDone={() => setFitSignal((s) => s + 1)} />}
-      {cloudOpen && <CloudSyncDialog cloud={cloud} onClose={() => setCloudOpen(false)} />}
-      <Toaster />
+      {cloudOpen && (
+        <CloudSyncDialog
+          cloud={cloud}
+          onClose={() => setCloudOpen(false)}
+          onSignedOut={onRequireAuth}
+        />
+      )}
+    </div>
+  );
+}
+
+function PasswordRecoveryModal() {
+  const [pwd, setPwd] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pwd.length < 6) return notify('新密码至少 6 位', 'err');
+    setBusy(true);
+    try {
+      await updateRecoveredPassword(pwd);
+    } catch (err) {
+      notify((err as Error).message, 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-6 shadow-2xl">
+        <h3 className="text-lg font-semibold text-stone-800">🔑 设置新密码</h3>
+        <input
+          type="password"
+          required
+          minLength={6}
+          autoFocus
+          placeholder="输入至少 6 位新密码"
+          value={pwd}
+          onChange={(e) => setPwd(e.target.value)}
+          className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-200"
+        />
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={dismissPasswordRecovery}
+            className="rounded-xl px-4 py-2 text-sm text-stone-500 hover:bg-stone-100"
+          >
+            取消
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-xl bg-orange-500 px-4 py-2 text-sm font-medium text-white hover:bg-orange-600 disabled:opacity-50"
+          >
+            {busy ? '保存中…' : '确认修改'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
 
 export default function App() {
+  const [cloud, setCloud] = useState<CloudState>(() => getCloudState());
+  const [offlineBypass, setOfflineBypass] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeCloud(setCloud);
+    const initial = getCloudState();
+    if (!initial.configured) {
+      seedIfFirstTime().then(() => initCloud());
+    } else {
+      initCloud();
+    }
+    return unsub;
+  }, []);
+
+  // 会话异步校验中：展示轻量加载守卫，防止未登录画面闪烁
+  if (cloud.authLoading) {
+    return (
+      <div className="flex h-[100dvh] w-full flex-col items-center justify-center bg-[#fffaf3] text-stone-500">
+        <div className="text-4xl animate-bounce">🌳</div>
+        <div className="mt-3 text-sm">正在验证安全登录会话…</div>
+        <Toaster />
+      </div>
+    );
+  }
+
+  // Protected Route Guard：已配置 Supabase 且未登录（且未主动选择本地离线模式）时拦截到登录保护页
+  if (cloud.configured && !cloud.userId && !offlineBypass) {
+    return (
+      <>
+        <AuthGate
+          cloud={cloud}
+          onUseOffline={() => {
+            seedIfFirstTime();
+            setOfflineBypass(true);
+          }}
+        />
+        {cloud.passwordRecovery && <PasswordRecoveryModal />}
+        <Toaster />
+      </>
+    );
+  }
+
   return (
     <ReactFlowProvider>
-      <Main />
+      <Main cloud={cloud} onRequireAuth={() => setOfflineBypass(false)} />
+      {cloud.passwordRecovery && <PasswordRecoveryModal />}
+      <Toaster />
     </ReactFlowProvider>
   );
 }
