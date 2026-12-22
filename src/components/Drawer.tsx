@@ -15,6 +15,7 @@ interface Props {
 }
 
 const input = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-200';
+const field = input + ' h-[42px] sm:h-[38px]';
 
 export default function Drawer({ member, members, relations, onClose, onSelect, onAdd }: Props) {
   const [form, setForm] = useState<Member>(member);
@@ -69,8 +70,8 @@ export default function Drawer({ member, members, relations, onClose, onSelect, 
 
   return (
     <>
-      <div className="fixed inset-0 z-20 bg-black/25 sm:hidden" onClick={onClose} />
-      <aside className="fixed inset-x-0 bottom-0 z-30 flex h-[82dvh] w-full flex-col rounded-t-3xl border-t border-stone-200 bg-white shadow-2xl sm:absolute sm:inset-y-0 sm:left-auto sm:right-0 sm:h-full sm:w-[380px] sm:max-w-full sm:rounded-none sm:border-l sm:border-t-0">
+      <div className="fixed inset-0 z-[45] bg-black/30 sm:hidden" onClick={onClose} />
+      <aside className="fixed inset-x-0 bottom-0 z-[46] flex h-[82dvh] w-full flex-col rounded-t-3xl border-t border-stone-200 bg-white shadow-2xl sm:absolute sm:inset-y-0 sm:left-auto sm:right-0 sm:z-30 sm:h-full sm:w-[380px] sm:max-w-full sm:rounded-none sm:border-l sm:border-t-0">
         <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-stone-200 sm:hidden" />
         <div className="flex items-center justify-between border-b border-stone-100 px-5 py-3.5 sm:py-4">
           <h2 className="text-lg font-semibold text-stone-800">成员详情</h2>
@@ -100,28 +101,28 @@ export default function Drawer({ member, members, relations, onClose, onSelect, 
 
         <div className="space-y-3">
           <label className="block text-sm text-stone-600">姓名
-            <input className={input + ' mt-1'} value={form.name} onChange={(e) => set('name', e.target.value)} />
+            <input className={field + ' mt-1'} value={form.name} onChange={(e) => set('name', e.target.value)} />
           </label>
-          <div className="grid grid-cols-3 gap-3">
-            <label className="block text-sm text-stone-600">性别
-              <select className={input + ' mt-1'} value={form.gender} onChange={(e) => set('gender', e.target.value as Member['gender'])}>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="col-span-2 block text-sm text-stone-600">性别
+              <select className={field + ' mt-1'} value={form.gender} onChange={(e) => set('gender', e.target.value as Member['gender'])}>
                 <option value="male">男</option>
                 <option value="female">女</option>
                 <option value="other">未填写</option>
               </select>
             </label>
             <label className="col-span-1 block text-sm text-stone-600">出生日期
-              <input className={input + ' mt-1'} placeholder="1990-05-03" value={form.birth ?? ''} onChange={(e) => set('birth', e.target.value || undefined)} />
+              <input className={field + ' mt-1'} placeholder="1990-05-03" value={form.birth ?? ''} onChange={(e) => set('birth', e.target.value || undefined)} />
             </label>
             <label className="col-span-1 block text-sm text-stone-600">离世日期
-              <input className={input + ' mt-1'} placeholder="可选" value={form.death ?? ''} onChange={(e) => set('death', e.target.value || undefined)} />
+              <input className={field + ' mt-1'} placeholder="可选" value={form.death ?? ''} onChange={(e) => set('death', e.target.value || undefined)} />
             </label>
           </div>
           <label className="block text-sm text-stone-600">所在城市
-            <input className={input + ' mt-1'} value={form.city ?? ''} onChange={(e) => set('city', e.target.value)} />
+            <input className={field + ' mt-1'} value={form.city ?? ''} onChange={(e) => set('city', e.target.value)} />
           </label>
           <label className="block text-sm text-stone-600">联系方式
-            <input className={input + ' mt-1'} value={form.contact ?? ''} onChange={(e) => set('contact', e.target.value)} />
+            <input className={field + ' mt-1'} value={form.contact ?? ''} onChange={(e) => set('contact', e.target.value)} />
           </label>
           <label className="block text-sm text-stone-600">个人简介
             <textarea rows={4} className={input + ' mt-1 resize-none'} value={form.bio ?? ''} onChange={(e) => set('bio', e.target.value)} />

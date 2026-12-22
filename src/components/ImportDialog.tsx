@@ -65,21 +65,21 @@ export default function ImportDialog({ members, onClose, onDone }: Props) {
   const importable = rows ? rows.filter((r) => r.action !== 'skip' && r.raw.name).length : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
-      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-stone-100 px-6 py-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 sm:p-4" onClick={onClose}>
+      <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-stone-100 px-5 py-3.5 sm:px-6 sm:py-4">
           <h3 className="text-lg font-semibold text-stone-800">导入表格{fileName && <span className="ml-2 text-sm font-normal text-stone-500">{fileName}</span>}</h3>
           <button onClick={onClose} className="text-2xl leading-none text-stone-400 hover:text-stone-600">×</button>
         </div>
 
         {!rows ? (
-          <div className="p-6">
+          <div className="p-5 sm:p-6">
             <div
               onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
               onDragLeave={() => setDrag(false)}
               onDrop={(e) => { e.preventDefault(); setDrag(false); load(e.dataTransfer.files[0]); }}
               onClick={() => inputRef.current?.click()}
-              className={`flex h-64 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed text-stone-500 transition ${drag ? 'border-orange-400 bg-orange-50' : 'border-stone-300 bg-stone-50 hover:border-orange-300'}`}
+              className={`flex h-56 sm:h-64 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 text-center text-stone-500 transition ${drag ? 'border-orange-400 bg-orange-50' : 'border-stone-300 bg-stone-50 hover:border-orange-300'}`}
             >
               <div className="text-5xl">📄</div>
               <div className="mt-3 text-base">把 .xlsx / .csv 文件拖到这里，或点击选择文件</div>

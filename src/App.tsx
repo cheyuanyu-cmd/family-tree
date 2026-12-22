@@ -33,7 +33,7 @@ const EMPTY_M: Member[] = [];
 const EMPTY_R: Relation[] = [];
 
 const btn =
-  'inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-700 shadow-sm transition hover:border-orange-300 hover:bg-orange-50 disabled:opacity-50';
+  'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-700 shadow-sm transition hover:border-orange-300 hover:bg-orange-50 disabled:opacity-50';
 
 function Main({ cloud, onRequireAuth }: { cloud: CloudState; onRequireAuth: () => void }) {
   const members = useLiveQuery(() => db.members.toArray(), [], EMPTY_M);
@@ -148,12 +148,12 @@ function Main({ cloud, onRequireAuth }: { cloud: CloudState; onRequireAuth: () =
 
   return (
     <div className="flex h-full flex-col">
-      <header className="z-40 border-b border-orange-100 bg-white/95 px-3 py-2.5 backdrop-blur sm:px-5 sm:py-3">
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-            <span className="text-xl sm:text-2xl">🌳</span>
-            <h1 className="truncate text-base font-bold tracking-wide text-stone-800 sm:text-lg">家庭族谱</h1>
-            <span className="shrink-0 rounded-full bg-orange-100 px-2 py-0.5 text-xs text-orange-700">{memberCount} 人</span>
+      <header className="z-40 border-b border-orange-100 bg-white/95 px-2.5 py-2.5 backdrop-blur sm:px-5 sm:py-3">
+        <div className="flex items-center gap-1.5 sm:gap-3">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+            <span className="shrink-0 text-lg sm:text-2xl">🌳</span>
+            <h1 className="truncate text-[15px] font-bold tracking-tight text-stone-800 sm:text-lg sm:tracking-wide">家庭族谱</h1>
+            <span className="shrink-0 rounded-full bg-orange-100 px-1.5 py-0.5 text-[11px] text-orange-700 sm:px-2 sm:text-xs">{memberCount} 人</span>
           </div>
 
           <div className="relative hidden md:block">
@@ -180,14 +180,14 @@ function Main({ cloud, onRequireAuth }: { cloud: CloudState; onRequireAuth: () =
             )}
           </div>
 
-          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-            <button onClick={() => setMobileSearch((v) => !v)} className={btn + ' !px-2.5 md:hidden'} title="搜索成员">
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+            <button onClick={() => setMobileSearch((v) => !v)} className={btn + ' !px-2 md:hidden'} title="搜索成员">
               🔍
             </button>
 
             <button
               onClick={() => (cloud.configured && !cloud.userId ? onRequireAuth() : setCloudOpen(true))}
-              className={`${btn} !px-2.5 sm:!px-3 ${
+              className={`${btn} !px-2 sm:!px-3 ${
                 cloud.userId
                   ? cloud.status === 'error'
                     ? '!border-red-200 !bg-red-50/70'
@@ -198,7 +198,7 @@ function Main({ cloud, onRequireAuth }: { cloud: CloudState; onRequireAuth: () =
             >
               <i className={`h-2 w-2 rounded-full ${cloudBadge.dot}`} />
               <span>☁️</span>
-              <span className="hidden text-xs sm:inline sm:text-sm">{cloudBadge.text}</span>
+              <span className="hidden text-sm sm:inline">{cloudBadge.text}</span>
             </button>
 
             <button
@@ -227,7 +227,7 @@ function Main({ cloud, onRequireAuth }: { cloud: CloudState; onRequireAuth: () =
             </div>
 
             <div className="relative xl:hidden">
-              <button onClick={() => setMobileMenu((v) => !v)} className={btn + ' !px-2.5'} aria-label="更多功能">
+              <button onClick={() => setMobileMenu((v) => !v)} className={btn + ' !px-2'} aria-label="更多功能">
                 ☰
               </button>
               {mobileMenu && (

@@ -20,7 +20,7 @@ interface Props {
 }
 
 const input =
-  'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-200';
+  'h-[42px] sm:h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-200';
 
 export default function CloudSyncDialog({ cloud, onClose, onSignedOut }: Props) {
   const [editingCfg, setEditingCfg] = useState(!cloud.configured);
@@ -85,9 +85,10 @@ export default function CloudSyncDialog({ cloud, onClose, onSignedOut }: Props) 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4" onClick={onClose}>
       <div
-        className="max-h-[90dvh] w-full sm:max-w-md overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white p-5 sm:p-6 shadow-2xl"
+        className="max-h-[90dvh] w-full sm:max-w-md overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-stone-200 sm:hidden" />
         <div className="flex items-center justify-between border-b border-stone-100 pb-3">
           <div className="flex items-center gap-2">
             <span className="text-xl">☁️</span>
@@ -127,7 +128,7 @@ export default function CloudSyncDialog({ cloud, onClose, onSignedOut }: Props) 
             <label className="block text-sm text-stone-600">
               Publishable / Anon Key
               <input
-                className={input + ' mt-1 font-mono text-xs'}
+                className={input + ' mt-1 font-mono sm:text-xs'}
                 placeholder="sb_publishable_... 或 eyJhbGciOi..."
                 value={anonKey}
                 onChange={(e) => setAnonKey(e.target.value)}

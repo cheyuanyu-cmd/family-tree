@@ -58,11 +58,11 @@ export default function AddMemberDialog({ kind, anchor, members, relations, onCl
     onClose();
   };
 
-  const input = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-200';
+  const input = 'h-[42px] sm:h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-200';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onClick={onClose}>
-      <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+      <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="max-h-[90dvh] w-full max-w-sm space-y-4 overflow-y-auto rounded-2xl bg-white p-5 sm:p-6 shadow-xl">
         <h3 className="text-lg font-semibold text-stone-800">
           {titles[kind]}
           {anchor && <span className="ml-2 text-sm font-normal text-stone-500">（{anchor.name} 的{kind === 'parent' ? '父母' : kind === 'spouse' ? '配偶' : '子女'}）</span>}
