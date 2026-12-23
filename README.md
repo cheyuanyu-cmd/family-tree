@@ -21,6 +21,6 @@ npm run dev
 
 1. 前往 [supabase.com](https://supabase.com) 创建一个免费项目。
 2. 打开 Supabase 控制台左侧 **SQL Editor → New query**，粘贴本仓库 [`supabase/schema.sql`](./supabase/schema.sql) 的全部内容并点击 **Run**。
-3. 在 **Project Settings → Data API / API Keys** 复制 `Project URL` 与 `anon / publishable key`：
-   - **方式一（直接在网页配置）**：打开族谱网页右上角 **「☁️ 云同步」** 填入保存，再点击 **「📱 复制手机直达链接」** 发到手机打开即可直接注册/登录账号，无需在手机重复填 Key。
-   - **方式二（永久写入在线部署）**：在 GitHub 仓库 **Settings → Secrets and variables → Actions → Variables** 中新建 `VITE_SUPABASE_URL` 和 `VITE_SUPABASE_ANON_KEY`，重新触发一次 Actions 部署后所有设备打开网址即可直接登录。
+3. 在 **Project Settings → Data API / API Keys** 复制 `Project URL` 与 `anon / publishable key`（切勿使用 `sb_secret_` / `service_role` 私钥）：
+   - **本地开发**：复制 `.env.example` 为 `.env.local` 并填入 `VITE_SUPABASE_URL` 和 `VITE_SUPABASE_ANON_KEY`。
+   - **在线部署（GitHub Pages）**：在 GitHub 仓库 **Settings → Secrets and variables → Actions → Variables** 中新建 `VITE_SUPABASE_URL` 和 `VITE_SUPABASE_ANON_KEY`，重新触发一次 Actions 部署后，所有设备打开网址即可直接注册/登录，前端界面不暴露服务器配置。

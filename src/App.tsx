@@ -486,7 +486,6 @@ export default function App() {
     return (
       <>
         <AuthGate
-          cloud={cloud}
           onUseOffline={() => {
             seedIfFirstTime();
             setOfflineBypass(true);

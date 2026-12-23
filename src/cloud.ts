@@ -3,8 +3,6 @@ import { db, registerMutationHook } from './db';
 import type { Gender, Member, Relation } from './types';
 import { notify } from './utils';
 
-const LS_URL = 'ft_sb_url';
-const LS_KEY = 'ft_sb_key';
 const LS_SYNCED_UID = 'ft_synced_uid';
 const SEEDED_KEY = 'ft_seeded_v1';
 
@@ -12,11 +10,8 @@ export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
 export interface CloudState {
   configured: boolean;
-  customConfig: boolean;
   authLoading: boolean;
   passwordRecovery: boolean;
-  url: string;
-  anonKey: string;
   userEmail: string | null;
   userId: string | null;
   status: SyncStatus;
@@ -89,22 +84,6 @@ end $$;`;
 type Listener = (state: CloudState) => void;
 const listeners = new Set<Listener>();
 
-function consumeUrlConfig() {
-  if (typeof window === 'undefined') return;
-  const sp = new URLSearchParams(window.location.search);
-  const u = sp.get('sb_url')?.trim();
-  const k = sp.get('sb_key')?.trim();
-  if (u && k && !isSecretKey(k)) {
-    localStorage.setItem(LS_URL, u);
-    localStorage.setItem(LS_KEY, k);
-    sp.delete('sb_url');
-    sp.delete('sb_key');
-    const qs = sp.toString();
-    const clean = window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash;
-    window.history.replaceState({}, '', clean);
-  }
-}
-
 /** 安全护栏：严禁在浏览器前端使用 sb_secret_ 或 service_role 私钥 */
 function isSecretKey(key: string): boolean {
   if (/^sb_secret_/i.test(key)) return true;
@@ -120,17 +99,16 @@ function isSecretKey(key: string): boolean {
   return false;
 }
 
-consumeUrlConfig();
-
+/** 仅从构建期环境变量读取 Supabase 配置，不允许运行时被前端或 URL 覆盖 */
 function readConfig() {
-  const envUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
-  const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '';
-  const lsUrl = localStorage.getItem(LS_URL)?.trim() ?? '';
-  const lsKey = localStorage.getItem(LS_KEY)?.trim() ?? '';
-  const customConfig = Boolean(lsUrl && lsKey);
-  const url = customConfig ? lsUrl : envUrl;
-  const anonKey = customConfig ? lsKey : envKey;
-  return { url, anonKey, configured: Boolean(url && anonKey), customConfig };
+  const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim().replace(/\/+$/, '') ?? '';
+  const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '';
+  if (anonKey && isSecretKey(anonKey)) {
+    console.error('安全拦截：检测到 VITE_SUPABASE_ANON_KEY 填入了 sb_secret_ 或 service_role 私钥，已拒绝初始化云同步。请改用 sb_publishable_ 或 anon 公钥。');
+    return { url: '', anonKey: '', configured: false };
+  }
+  const configured = Boolean(url && /^https?:\/\//i.test(url) && anonKey);
+  return { url: configured ? url : '', anonKey: configured ? anonKey : '', configured };
 }
 
 let client: SupabaseClient | null = null;
@@ -143,7 +121,7 @@ let syncingLock = false;
 
 const initialCfg = readConfig();
 let state: CloudState = {
-  ...initialCfg,
+  configured: initialCfg.configured,
   authLoading: initialCfg.configured,
   passwordRecovery: false,
   userEmail: null,
@@ -172,70 +150,7 @@ export function subscribeCloud(fn: Listener): () => void {
 }
 
 export function buildMobileShareLink(): string {
-  const { url, anonKey, configured } = readConfig();
-  const base = `${window.location.origin}${window.location.pathname}`;
-  if (!configured) return base;
-  const envUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
-  const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '';
-  if (envUrl === url && envKey === anonKey) return base;
-  const sp = new URLSearchParams({ sb_url: url, sb_key: anonKey });
-  return `${base}?${sp.toString()}`;
-}
-
-export async function saveSupabaseConfig(url: string, anonKey: string) {
-  const u = url.trim().replace(/\/+$/, '');
-  const k = anonKey.trim();
-  if (!u || !k) throw new Error('请填写完整的 Supabase URL 和 Publishable / Anon Key');
-  if (!/^https?:\/\//i.test(u)) throw new Error('Supabase URL 需以 https:// 开头');
-  if (isSecretKey(k)) {
-    throw new Error('安全拦截：请勿在前端填入 sb_secret_ 或 service_role 私钥！请改用 sb_publishable_ 或 anon 公钥');
-  }
-  localStorage.setItem(LS_URL, u);
-  localStorage.setItem(LS_KEY, k);
-  await teardownClient();
-  emit({
-    ...readConfig(),
-    authLoading: true,
-    userEmail: null,
-    userId: null,
-    status: 'idle',
-    errorMsg: null,
-    needsSchemaSql: false,
-  });
-  await initCloud();
-}
-
-export async function clearSupabaseConfig() {
-  localStorage.removeItem(LS_URL);
-  localStorage.removeItem(LS_KEY);
-  localStorage.removeItem(LS_SYNCED_UID);
-  await teardownClient();
-  const cfg = readConfig();
-  emit({
-    ...cfg,
-    authLoading: cfg.configured,
-    passwordRecovery: false,
-    userEmail: null,
-    userId: null,
-    status: 'idle',
-    lastSyncedAt: null,
-    errorMsg: null,
-    needsSchemaSql: false,
-  });
-  await initCloud();
-}
-
-async function teardownClient() {
-  if (authSub) {
-    authSub.unsubscribe();
-    authSub = null;
-  }
-  if (channel && client) {
-    await client.removeChannel(channel);
-    channel = null;
-  }
-  client = null;
-  currentUser = null;
+  return `${window.location.origin}${window.location.pathname}`;
 }
 
 function ensureClient(): SupabaseClient | null {
@@ -561,9 +476,10 @@ registerMutationHook(scheduleCloudPush);
 let visibilityBound = false;
 
 export async function initCloud() {
+  const cfg = readConfig();
   const sb = ensureClient();
   if (!sb) {
-    emit({ ...readConfig(), authLoading: false, userEmail: null, userId: null, status: 'idle' });
+    emit({ configured: false, authLoading: false, userEmail: null, userId: null, status: 'idle' });
     return;
   }
 
@@ -572,7 +488,7 @@ export async function initCloud() {
     currentUser = data.session?.user ?? null;
   } finally {
     emit({
-      ...readConfig(),
+      configured: cfg.configured,
       authLoading: false,
       userEmail: currentUser?.email ?? null,
       userId: currentUser?.id ?? null,
@@ -623,7 +539,7 @@ export async function initCloud() {
 
 export async function signInWithEmail(email: string, password: string) {
   const sb = ensureClient();
-  if (!sb) throw new Error('请先配置 Supabase 连接信息');
+  if (!sb) throw new Error('当前站点暂未启用云端同步服务');
   const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
   if (error) throw new Error(humanizeAuthError(error.message));
   notify('登录成功，正在同步云端族谱…');
@@ -631,7 +547,7 @@ export async function signInWithEmail(email: string, password: string) {
 
 export async function signUpWithEmail(email: string, password: string) {
   const sb = ensureClient();
-  if (!sb) throw new Error('请先配置 Supabase 连接信息');
+  if (!sb) throw new Error('当前站点暂未启用云端同步服务');
   const { data, error } = await sb.auth.signUp({ email: email.trim(), password });
   if (error) throw new Error(humanizeAuthError(error.message));
   if (data.session) {
@@ -643,7 +559,7 @@ export async function signUpWithEmail(email: string, password: string) {
 
 export async function sendPasswordReset(email: string) {
   const sb = ensureClient();
-  if (!sb) throw new Error('请先配置 Supabase 连接信息');
+  if (!sb) throw new Error('当前站点暂未启用云端同步服务');
   const redirectTo = `${window.location.origin}${window.location.pathname}`;
   const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo });
   if (error) throw new Error(humanizeAuthError(error.message));
