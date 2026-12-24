@@ -1,0 +1,68 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # 每 3 天执行一次（UTC 03:00 / 北京时间 11:00），防止 Supabase 免费版连续 7 天无访问自动休眠
+    - cron: '0 3 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 'supabase-keepalive'
+  cancel-in-progress: true
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase to keep project active
+        env:
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+
+          URL="${SUPABASE_URL%/}"
+          if [ -z "$URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "未配置 VITE_SUPABASE_URL 或 VITE_SUPABASE_ANON_KEY，跳过本次保活（请在仓库 Settings -> Actions -> Variables 配置）。"
+            exit 0
+          fi
+
+          # 1. 检查 Auth 健康状态
+          AUTH_CODE=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            "$URL/auth/v1/health")
+          echo "Auth health HTTP status: $AUTH_CODE"
+          if [ "$AUTH_CODE" != "200" ]; then
+            echo "Supabase Auth 健康检查异常 (HTTP $AUTH_CODE)，项目可能已休眠或配置有误。"
+            exit 1
+          fi
+
+          # 2. 请求 PostgREST 接口与数据库表（匿名角色被 RLS/GRANT 拒绝返回 401/403 属正常安全拦截，同样会触发数据库活跃统计）
+          REST_CODE=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            "$URL/rest/v1/")
+          echo "PostgREST root HTTP status: $REST_CODE"
+
+          DB_CODE=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "$URL/rest/v1/family_members?select=id&limit=1")
+          echo "PostgREST table ping HTTP status: $DB_CODE"
+
+          if [ "$REST_CODE" != "200" ]; then
+            echo "Supabase PostgREST 响应异常 (HTTP $REST_CODE)。"
+            exit 1
+          fi
+
+          case "$DB_CODE" in
+            200|401|403)
+              echo "Supabase 保活成功！"
+              ;;
+            *)
+              echo "Supabase 数据库访问异常 (HTTP $DB_CODE)。"
+              exit 1
+              ;;
+          esac

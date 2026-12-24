@@ -24,3 +24,4 @@ npm run dev
 3. 在 **Project Settings → Data API / API Keys** 复制 `Project URL` 与 `anon / publishable key`（切勿使用 `sb_secret_` / `service_role` 私钥）：
    - **本地开发**：复制 `.env.example` 为 `.env.local` 并填入 `VITE_SUPABASE_URL` 和 `VITE_SUPABASE_ANON_KEY`。
    - **在线部署（GitHub Pages）**：在 GitHub 仓库 **Settings → Secrets and variables → Actions → Variables** 中新建 `VITE_SUPABASE_URL` 和 `VITE_SUPABASE_ANON_KEY`，重新触发一次 Actions 部署后，所有设备打开网址即可直接注册/登录，前端界面不暴露服务器配置。
+   - **防免费版 7 天休眠**：仓库已内置 [`.github/workflows/supabase-keepalive.yml`](./.github/workflows/supabase-keepalive.yml)，每 3 天自动轻量保活一次，直接复用上述两个 Actions Variables（未配置时自动跳过不报错）。
