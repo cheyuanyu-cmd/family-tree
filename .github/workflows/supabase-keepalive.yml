@@ -40,7 +40,8 @@ jobs:
             exit 1
           fi
 
-          # 2. 请求 PostgREST 接口与数据库表（匿名角色被 RLS/GRANT 拒绝返回 401/403 属正常安全拦截，同样会触发数据库活跃统计）
+          # 2. 轻量请求 PostgREST 与数据表（仅携带 apikey，同时兼容 sb_publishable_ 公钥与旧版 anon JWT）
+          # 匿名角色受 GRANT/RLS 保护返回 401/403 属正常安全拦截，同样会触发项目与数据库活跃统计
           REST_CODE=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 \
             -H "apikey: $SUPABASE_ANON_KEY" \
             "$URL/rest/v1/")
@@ -48,14 +49,16 @@ jobs:
 
           DB_CODE=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 \
             -H "apikey: $SUPABASE_ANON_KEY" \
-            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
             "$URL/rest/v1/family_members?select=id&limit=1")
           echo "PostgREST table ping HTTP status: $DB_CODE"
 
-          if [ "$REST_CODE" != "200" ]; then
-            echo "Supabase PostgREST 响应异常 (HTTP $REST_CODE)。"
-            exit 1
-          fi
+          case "$REST_CODE" in
+            200|401|403) ;;
+            *)
+              echo "Supabase PostgREST 响应异常 (HTTP $REST_CODE)。"
+              exit 1
+              ;;
+          esac
 
           case "$DB_CODE" in
             200|401|403)
